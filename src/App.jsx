@@ -7,6 +7,8 @@ function App() {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false)
     const [showSuccessAlert, setShowSuccessAlert] = useState(false)
+    const [isCartOpen, setIsCartOpen] = useState(false)
+    const [cartItems, setCartItems] = useState([])
 
     // Manejar login
     const handleLogin = (e) => {
@@ -38,48 +40,84 @@ function App() {
     }
 
     // Agregar al carrito
-    const handleAddToCart = (e, productName) => {
-        e.preventDefault()
-        const button = e.target
-        button.textContent = '✓ Agregado'
-        button.style.backgroundColor = '#10b981'
-        
-        setTimeout(() => {
-        button.textContent = 'Agregar al Carrito'
-        button.style.backgroundColor = ''
-        }, 2000)
-        
-        console.log(`Producto agregado: ${productName}`)
+    const handleCheckout = () => {
+    if (!isLoggedIn) {
+    setIsCartOpen(false);
+    setIsLoginModalOpen(true);
+    return;
     }
 
-    // Navegación suave
-    useEffect(() => {
-        const handleSmoothScroll = (e) => {
-        if (e.target.getAttribute('href')?.startsWith('#')) {
-            e.preventDefault()
-            const targetId = e.target.getAttribute('href').substring(1)
-            const targetElement = document.getElementById(targetId)
-            if (targetElement) {
-            targetElement.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-            })
-            setIsMobileMenuOpen(false)
+    alert('¡Compra realizada con éxito! Gracias por tu compra.');
+    setCartItems([]); // Vaciar carrito
+    setIsCartOpen(false); // Cerrar carrito
+    }
+
+    const handleAddToCart = (productName, productPrice, productImage) => {
+        if (!isLoggedIn) {
+            setIsLoginModalOpen(true)
+            return
+        }
+
+        const newItem = {
+            id: Date.now(),
+            name: productName,
+            price: productPrice,
+            image: productImage,
+            quantity: 1
+        }
+
+        setCartItems(prevItems => {
+            const existingItem = prevItems.find(item => item.name === productName)
+            if (existingItem) {
+                return prevItems.map(item =>
+                    item.name === productName
+                        ? { ...item, quantity: item.quantity + 1 }
+                        : item
+                )
+            } else {
+                return [...prevItems, newItem]
             }
-        }
-        }
-
-        const links = document.querySelectorAll('a[href^="#"]')
-        links.forEach(link => {
-        link.addEventListener('click', handleSmoothScroll)
         })
 
-        return () => {
-        links.forEach(link => {
-            link.removeEventListener('click', handleSmoothScroll)
-        })
+        // Feedback visual
+        const button = document.querySelector(`button:contains("${productName}")`)
+        if (button) {
+            const originalText = button.textContent
+            button.textContent = '✓ Agregado'
+            button.style.backgroundColor = '#10b981'
+            
+            setTimeout(() => {
+                button.textContent = originalText
+                button.style.backgroundColor = ''
+            }, 2000)
         }
-    }, [])
+    }
+
+    // Remover item del carrito
+    const removeFromCart = (productId) => {
+        setCartItems(prevItems => prevItems.filter(item => item.id !== productId))
+    }
+
+    // Actualizar cantidad
+    const updateQuantity = (productId, newQuantity) => {
+    if (newQuantity < 1) return
+    
+        setCartItems(prevItems =>
+        prevItems.map(item =>
+        item.id === productId
+        ? { ...item, quantity: newQuantity }
+        : item
+        )
+    )
+    }
+
+    // Calcular total
+    const getCartTotal = () => {
+        return cartItems.reduce((total, item) => {
+            const price = parseFloat(item.price.replace('$', '').replace('.', '').replace(',', '.'))
+            return total + (price * item.quantity)
+        }, 0)
+    }
 
     // Establecer fecha mínima
     useEffect(() => {
@@ -115,22 +153,20 @@ function App() {
                 </div>
 
                 <div class="nav-actions">
-                {!isLoggedIn ? (
-                    <button class="btn btn-primary"onClick={() => setIsLoginModalOpen(true)}>
-                    Iniciar Sesión
+
+                    <button className="btn btn-outline cart-btn" onClick={() => setIsCartOpen(true)}>
+                        🛒 Carrito {cartItems.length > 0 && `(${cartItems.length})`}
                     </button>
-                ) : (
-                    <button 
-                    class="btn btn-outline"
-                    onClick={handleLogout}
-                    >
-                    Cerrar Sesión
+                    {!isLoggedIn ? (
+                    <button class="btn btn-primary"onClick={() => setIsLoginModalOpen(true)}>
+                        Iniciar Sesión
+                    </button>
+                    ) : (
+                    <button class="btn btn-outline" onClick={handleLogout}>
+                        Cerrar Sesión
                     </button>
                 )}
-                <button 
-                    class="btn-menu"
-                    onClick={() => setIsMobileMenuOpen(true)}
-                >
+                <button class="btn-menu" onClick={() => setIsMobileMenuOpen(true)}>
                     ☰
                 </button>
                 </div>
@@ -143,11 +179,8 @@ function App() {
             <div class="mobile-menu-content">
             <div class="mobile-menu-header">
                 <h3>Menú</h3>
-                <button 
-                class="btn-close"
-                onClick={() => setIsMobileMenuOpen(false)}
-                >
-                ×
+                <button class="btn-close" onClick={() => setIsMobileMenuOpen(false)}>
+                    ×
                 </button>
             </div>
             <div class="mobile-menu-links">
@@ -201,8 +234,73 @@ function App() {
             </div>
         </div>
 
+        {/* Modal del Carrito */}
+        <div className={`modal ${isCartOpen ? 'active' : ''}`} onClick={() => setIsCartOpen(false)}>
+            <div className="modal-content cart-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-header">
+                    <h3>🛒 Tu Carrito de Compras</h3>
+                    <button className="modal-close" onClick={() => setIsCartOpen(false)}>
+                        ×
+                    </button>
+                </div>
+    
+                <div className="cart-content">
+                    {cartItems.length === 0 ? (
+                        <div className="empty-cart">
+                            <p>Tu carrito está vacío</p>
+                            <button className="btn btn-primary" onClick={() => {
+                                setIsCartOpen(false)
+                                document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
+                                }}>
+                                Ir a la Tienda
+                            </button>
+                        </div>
+                    ) : (
+                    <>
+                    <div className="cart-items">
+                        {cartItems.map(item => (
+                            <div key={item.id} className="cart-item">
+                                <img src={item.image} alt={item.name} className="cart-item-image" />
+                                <div className="cart-item-details">
+                                    <h4>{item.name}</h4>
+                                    <p className="cart-item-price">{item.price}</p>
+                                    <div className="cart-item-controls">
+                                        <button className="quantity-btn" onClick={() => updateQuantity(item.id, item.quantity - 1)}>
+                                            -
+                                        </button>
+                                        <span className="quantity">{item.quantity}</span>
+                                        <button className="quantity-btn" onClick={() => updateQuantity(item.id, item.quantity + 1)}>
+                                            +
+                                        </button>
+                                        <button className="remove-btn" onClick={() => removeFromCart(item.id)}>
+                                            🗑️
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                        
+                    <div className="cart-total">
+                        <h4>Total: ${getCartTotal().toLocaleString('es-AR', { minimumFractionDigits: 2 })}</h4>
+                    </div>
+                    
+                    <div className="cart-actions">
+                        <button className="btn btn-outline" onClick={() => setCartItems([])}>
+                            Vaciar Carrito
+                        </button>
+                        <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleCheckout}>
+                            {isLoggedIn ? 'Finalizar Compra' : 'Iniciar Sesión para Comprar'}
+                        </button>
+                    </div>
+                    </>
+                    )}
+                </div>
+            </div>
+        </div>
+
         <main>
-            {/* Hero Section */}
+            {/* Desc Section */}
             <section id="home" class="desc">
             <div class="container">
                 <div class="desc-image">
@@ -272,8 +370,14 @@ function App() {
                             <p class="product-description">Pelota resistente para perros grandes</p>
                             <p class="product-price">$1.500,00</p>
                             </div>
-                            <button class="btn btn-primary btn-sm btn-full" onClick={(e) => handleAddToCart(e, 'Pelota de Goma Resistente')}>
-                            Agregar al Carrito
+                            <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                                const productCard = e.target.closest('.product-card')
+                                const productName = productCard.querySelector('h3').textContent
+                                const productPrice = productCard.querySelector('.product-price').textContent
+                                const productImage = productCard.querySelector('img').src
+                                handleAddToCart(productName, productPrice, productImage)
+                                }}>
+                                Agregar al Carrito
                             </button>
                         </div>
 
@@ -287,11 +391,14 @@ function App() {
                         <p class="product-description">Alimento completo para perros adultos</p>
                         <p class="product-price">$8.500,00</p>
                         </div>
-                        <button 
-                        class="btn btn-primary btn-sm btn-full"
-                        onClick={(e) => handleAddToCart(e, 'Alimento Premium Adulto')}
-                        >
-                        Agregar al Carrito
+                        <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                            const productCard = e.target.closest('.product-card')
+                            const productName = productCard.querySelector('h3').textContent
+                            const productPrice = productCard.querySelector('.product-price').textContent
+                            const productImage = productCard.querySelector('img').src
+                            handleAddToCart(productName, productPrice, productImage)
+                            }}>
+                            Agregar al Carrito
                         </button>
                     </div>
 
@@ -306,8 +413,14 @@ function App() {
                         <p class="product-description">Alimento completo para gatos</p>
                         <p class="product-price">$3.200,00</p>
                         </div>
-                        <button class="btn btn-primary btn-sm btn-full" onClick={(e) => handleAddToCart(e, 'Antiparasitario Mensual')}>
-                        Agregar al Carrito
+                        <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                            const productCard = e.target.closest('.product-card')
+                            const productName = productCard.querySelector('h3').textContent
+                            const productPrice = productCard.querySelector('.product-price').textContent
+                            const productImage = productCard.querySelector('img').src
+                            handleAddToCart(productName, productPrice, productImage)
+                            }}>
+                            Agregar al Carrito
                         </button>
                     </div>
                     </div>
@@ -327,11 +440,14 @@ function App() {
                         <p class="product-description">Juguete suave con hierba gatera</p>
                         <p class="product-price">$850,00</p>
                         </div>
-                        <button 
-                        class="btn btn-primary btn-sm btn-full"
-                        onClick={(e) => handleAddToCart(e, 'Ratón de Felpa')}
-                        >
-                        Agregar al Carrito
+                        <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                            const productCard = e.target.closest('.product-card')
+                            const productName = productCard.querySelector('h3').textContent
+                            const productPrice = productCard.querySelector('.product-price').textContent
+                            const productImage = productCard.querySelector('img').src
+                            handleAddToCart(productName, productPrice, productImage)
+                            }}>
+                            Agregar al Carrito
                         </button>
                     </div>
 
@@ -346,11 +462,14 @@ function App() {
                         <p class="product-description">Arena aglomerante sin olor</p>
                         <p class="product-price">$2.800,00</p>
                         </div>
-                        <button 
-                        class="btn btn-primary btn-sm btn-full"
-                        onClick={(e) => handleAddToCart(e, 'Arena Sanitaria Premium')}
-                        >
-                        Agregar al Carrito
+                        <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                            const productCard = e.target.closest('.product-card')
+                            const productName = productCard.querySelector('h3').textContent
+                            const productPrice = productCard.querySelector('.product-price').textContent
+                            const productImage = productCard.querySelector('img').src
+                            handleAddToCart(productName, productPrice, productImage)
+                            }}>
+                            Agregar al Carrito
                         </button>
                     </div>
                     </div>
@@ -370,11 +489,14 @@ function App() {
                         <p class="product-description">Pellets nutritivos para conejos</p>
                         <p class="product-price">$1.800,00</p>
                         </div>
-                        <button 
-                        class="btn btn-primary btn-sm btn-full"
-                        onClick={(e) => handleAddToCart(e, 'Alimento para Conejos')}
-                        >
-                        Agregar al Carrito
+                        <button className="btn btn-primary btn-sm btn-full" onClick={(e) => {
+                            const productCard = e.target.closest('.product-card')
+                            const productName = productCard.querySelector('h3').textContent
+                            const productPrice = productCard.querySelector('.product-price').textContent
+                            const productImage = productCard.querySelector('img').src
+                            handleAddToCart(productName, productPrice, productImage)
+                            }}>
+                            Agregar al Carrito
                         </button>
                     </div>
                     </div>
@@ -638,7 +760,7 @@ function App() {
                 <a href="#">📷 Instagram</a>
                 <a href="#">💬 WhatsApp</a>
                 </div>
-                <p class="copyright">© 2024 Veterinaria Manuelita. Todos los derechos reservados.</p>
+                <p class="copyright">© 2025 Veterinaria Manuelita. Todos los derechos reservados.</p>
             </div>
             </div>
         </footer>
